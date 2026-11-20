@@ -17,8 +17,9 @@ import json
 import io
 from uuid import uuid4
 from django.utils import timezone
+from zoneinfo import ZoneInfo
 
-from .models import StudentProfile, InstructorProfile, Course, Lecture, QRCodeUpload
+from .models import StudentProfile, InstructorProfile, Course, Lecture, QRCodeUpload, getUploadsForCourse
 CDT = zoneinfo.ZoneInfo("America/Chicago")
 
 
@@ -128,6 +129,7 @@ def createCourse(request):
         return HttpResponse(status=405)
 
     name = request.POST.get("course-name", "").strip()
+    course_number = request.POST.get("course-number", "").strip()
     start_time = request.POST.get("start-time", "")
     end_time = request.POST.get("end-time", "")
 
@@ -137,20 +139,31 @@ def createCourse(request):
         if field_name in request.POST:
             days.append(day.title())
 
-    if not name or not start_time or not end_time or not days:
+    if not name or not course_number or not start_time or not end_time or not days:
         return HttpResponseBadRequest("Course name, times, and meeting days are required")
 
     if Course.objects.filter(name=name).exists():
         return HttpResponseBadRequest("Course names must be unique")
 
+    if Course.objects.filter(course=course_number).exists():
+        return HttpResponseBadRequest("Course number already exists")
+
     day_text = ", ".join(days)
     schedule = f"{day_text} {start_time}-{end_time}"
 
     Course.objects.create(
-        name=name,
-        instructor=instructor,
-        meeting_schedule=schedule,
-    )
+    name=name,
+    course=course_number,
+    instructor=instructor,
+    meeting_schedule=schedule,
+    start_time=start_time,
+    end_time=end_time,
+    mon=("Mon" in days),
+    tue=("Tue" in days),
+    wed=("Wed" in days),
+    thu=("Thu" in days),
+    fri=("Fri" in days)
+)
     return HttpResponse(status=200)
 
 def new_lecture(request):
@@ -234,5 +247,44 @@ def dumpUploads(request):
 # HW6  — getUploads
 # ---------------------------------------------------------------------------
 
+def getUploads(request):
 
+    # Check whether the user is logged in
+    if not request.user.is_authenticated:
+        return HttpResponse(status=401)
+
+    # Check whether the user is an instructor
+    if not InstructorProfile.objects.filter(user=request.user).exists():
+        return HttpResponse(status=401)
+
+    # Only allow GET requests
+    if request.method != "GET":
+        return HttpResponse(status=405)
+
+    # Get the course number from the URL
+    course = request.GET.get("course")
+
+    if not course:
+        return JsonResponse(
+            {"error": "Missing course"},
+            status=400)
+
+    uploads = getUploadsForCourse(course)
+
+    # Create an empty list
+    data = []
+
+    chicago = ZoneInfo("America/Chicago")
+
+    # Convert each upload into a dictionary
+    for upload in uploads:
+
+        local_time = timezone.localtime(upload.uploaded_at,chicago)
+
+        data.append({
+            "username": upload.student.user.username,
+            "upload_time": local_time.strftime("%Y-%m-%d %H:%M:%S")
+        })
+
+    return JsonResponse(data, safe=False)
 

@@ -18,6 +18,8 @@ Entities
 
 from django.db import models
 from django.contrib.auth.models import User
+from django.utils import timezone
+from zoneinfo import ZoneInfo
 
 import logging
 import string
@@ -54,8 +56,34 @@ class Course(models.Model):
     instructor = models.ForeignKey(InstructorProfile, on_delete=models.CASCADE)
     meeting_schedule = models.CharField(max_length=100)
 
+    # Course number
+    course = models.CharField(max_length=100, unique=True, null=True)
 
+    # Class start and end times
+    start_time = models.TimeField(null=True)
+    end_time = models.TimeField(null=True)
 
+    # Days on which the class meets
+    mon = models.BooleanField(default=False)
+    tue = models.BooleanField(default=False)
+    wed = models.BooleanField(default=False)
+    thu = models.BooleanField(default=False)
+    fri = models.BooleanField(default=False)
+
+    # Check whether the class meets on a given day
+    def meets_on_day(self, weekday):
+
+        days = [
+            self.mon,
+            self.tue,
+            self.wed,
+            self.thu,
+            self.fri,
+            False,
+            False
+        ]
+
+        return days[weekday]
 
 
 # ---------------------------------------------------------------------------
@@ -105,4 +133,46 @@ class QRCodeUpload(models.Model):
 # ---------------------------------------------------------------------------
 
 
+#–––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––
+#–––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––
 
+def getUploadsForCourse(course):
+
+    # Find the course in our database
+    course_obj = Course.objects.filter(course=course).first()
+
+    # If the course doesn't exist, return an empty list
+    if course_obj is None:
+        return []
+
+    # If the course has no meeting times, return an empty list
+    if course_obj.start_time is None or course_obj.end_time is None:
+        return []
+
+    # Get all uploads associated with this course
+    uploads = QRCodeUpload.objects.filter(lecture__course=course_obj)
+
+    # Make an empty list to store valid uploads
+    valid_uploads = []
+
+    chicago = ZoneInfo("America/Chicago")
+
+    # Check each upload
+    for upload in uploads:
+
+        # Convert the upload timestamp to Chicago time
+        local_time = timezone.localtime(upload.uploaded_at, chicago)
+
+        # Find the weekday and time of the upload
+        weekday = local_time.weekday()
+        upload_time = local_time.time()
+
+        # Check whether the course meets on this day
+        if course_obj.meets_on_day(weekday):
+
+            # Check whether the upload was during class hours
+            if course_obj.start_time <= upload_time <= course_obj.end_time:
+
+                valid_uploads.append(upload)
+
+    return valid_uploads
