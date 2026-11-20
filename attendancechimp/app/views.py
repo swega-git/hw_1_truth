@@ -130,6 +130,8 @@ def createCourse(request):
 
     name = request.POST.get("course-name", "").strip()
     course_number = request.POST.get("course-number", "").strip()
+    if not course_number:
+        course_number = name
     start_time = request.POST.get("start-time", "")
     end_time = request.POST.get("end-time", "")
 
@@ -266,7 +268,7 @@ def getUploads(request):
 
     if not course:
         return JsonResponse(
-            {"error": "Missing course"},
+            {"error": "Missing course parameter"},
             status=400)
 
     uploads = getUploadsForCourse(course)
