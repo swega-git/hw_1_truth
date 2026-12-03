@@ -19,7 +19,7 @@ from uuid import uuid4
 from django.utils import timezone
 from zoneinfo import ZoneInfo
 
-from .models import StudentProfile, InstructorProfile, Course, Lecture, QRCodeUpload, getUploadsForCourse
+from .models import StudentProfile, InstructorProfile, Course, Lecture, QRCodeUpload, getUploadsForCourse, decodeQR
 CDT = zoneinfo.ZoneInfo("America/Chicago")
 
 
@@ -188,10 +188,17 @@ def createLecture(request):
     if course is None:
         return HttpResponseBadRequest("Choose an existing course")
 
+    # Get the QR identifier
+    qrdata = request.POST.get("qrdata")
+
+    # If no QR identifier is provided, generate a random one
+    if qrdata is None:
+        qrdata = uuid4().hex[:16]
+
     Lecture.objects.create(
         course=course,
         date=timezone.localdate(),
-        qr_identifier=uuid4().hex,
+        qr_identifier=qrdata,
     )
     return HttpResponse(status=200)
 
@@ -216,10 +223,28 @@ def createQRCodeUpload(request):
     if image is None:
         return HttpResponseBadRequest("Choose an image")
 
+    # Read the QR code from the uploaded image
+    qr_text = decodeQR(image)
+
+    # Look for a lecture with this QR identifier
+
+    lecture = None
+
+    if qr_text is not None:
+        lecture = Lecture.objects.filter(qr_identifier=qr_text).first()
+
+    image.seek(0)
+
     QRCodeUpload.objects.create(
-        student=student,
-        image=image,
-    )
+    student=student,
+    image=image,
+    lecture=lecture)
+
+    # If no matching lecture was found, return an error
+    if lecture is None:
+        return JsonResponse({"error": "Invalid QR code"},status=400)
+
+    # If a matching lecture was found, return success
     return HttpResponse(status=200)
 
 def dumpUploads(request):

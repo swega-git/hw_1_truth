@@ -24,6 +24,8 @@ from zoneinfo import ZoneInfo
 import logging
 import string
 import random
+from PIL import Image
+from pyzbar.pyzbar import decode
 
 logger = logging.getLogger(__name__) # set up tracking, auditing, and debugging
                                                                # allows using logger.warning(), logger.error(), 
@@ -176,3 +178,28 @@ def getUploadsForCourse(course):
                 valid_uploads.append(upload)
 
     return valid_uploads
+
+##------------------------------------------------------------------------------------------
+##------------------------------------------------------------------------------------------
+def decodeQR(image):
+
+    try:
+        # Open the image
+        pic = Image.open(image)
+
+        # Identify QR codes in the image
+        qr_codes = decode(pic)
+
+        # Check each detected code
+        for code in qr_codes:
+
+            if code.type == "QRCODE":
+
+                # Convert the QR data to a string
+                return code.data.decode("utf-8")
+
+        # No QR code was found
+        return None
+
+    except (OSError):
+        return None
